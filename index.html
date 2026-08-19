@@ -1,0 +1,382 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Image Kernels Explained Visually (Single File)</title>
+    <style>
+        :root {
+            --primary: #2563eb;
+            --primary-hover: #1d4ed8;
+            --bg: #0f172a;
+            --card-bg: #1e293b;
+            --text: #f8fafc;
+            --text-muted: #94a3b8;
+            --border: #334155;
+        }
+
+        body {
+            font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+            background-color: var(--bg);
+            color: var(--text);
+            margin: 0;
+            padding: 20px;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+        }
+
+        .container {
+            width: 100%;
+            max-width: 900px;
+            background: var(--card-bg);
+            padding: 30px;
+            border-radius: 16px;
+            box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.3);
+        }
+
+        h1 {
+            margin-top: 0;
+            text-align: center;
+            font-size: 2rem;
+            color: #f1f5f9;
+        }
+
+        p.subtitle {
+            text-align: center;
+            color: var(--text-muted);
+            margin-bottom: 30px;
+        }
+
+        .workspace {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 20px;
+            margin-bottom: 25px;
+        }
+
+        @media (max-width: 768px) {
+            .workspace {
+                grid-template-columns: 1fr;
+            }
+        }
+
+        .panel {
+            background: #0f172a;
+            padding: 20px;
+            border-radius: 12px;
+            border: 1px solid var(--border);
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+        }
+
+        .panel h3 {
+            margin-top: 0;
+            margin-bottom: 15px;
+            font-size: 1.1rem;
+            color: var(--text-muted);
+        }
+
+        canvas {
+            max-width: 100%;
+            height: auto;
+            border-radius: 8px;
+            background: #000;
+            image-rendering: pixelated;
+        }
+
+        .controls-section {
+            background: #0f172a;
+            padding: 20px;
+            border-radius: 12px;
+            border: 1px solid var(--border);
+            margin-bottom: 20px;
+        }
+
+        .presets {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 8px;
+            margin-bottom: 20px;
+            justify-content: center;
+        }
+
+        .preset-btn {
+            background: #334155;
+            color: var(--text);
+            border: none;
+            padding: 8px 14px;
+            border-radius: 6px;
+            cursor: pointer;
+            font-size: 0.85rem;
+            transition: background 0.2s;
+        }
+
+        .preset-btn:hover, .preset-btn.active {
+            background: var(--primary);
+        }
+
+        .matrix-grid {
+            display: grid;
+            grid-template-columns: repeat(3, 60px);
+            gap: 8px;
+            justify-content: center;
+            margin-bottom: 15px;
+        }
+
+        .matrix-grid input {
+            width: 60px;
+            height: 40px;
+            text-align: center;
+            background: #1e293b;
+            border: 1px solid var(--border);
+            color: var(--text);
+            font-size: 1rem;
+            border-radius: 6px;
+        }
+
+        .file-upload {
+            text-align: center;
+            margin-top: 15px;
+        }
+
+        input[type="file"] {
+            display: none;
+        }
+
+        .upload-btn {
+            display: inline-block;
+            background: #334155;
+            color: var(--text);
+            padding: 8px 16px;
+            border-radius: 6px;
+            cursor: pointer;
+            font-size: 0.9rem;
+            transition: background 0.2s;
+        }
+
+        .upload-btn:hover {
+            background: #475569;
+        }
+
+        .description {
+            margin-top: 15px;
+            text-align: center;
+            font-size: 0.95rem;
+            color: var(--text-muted);
+            min-height: 40px;
+        }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <h1>Image Kernels Playground</h1>
+    <p class="subtitle">Explore how matrix math (convolution) transforms digital images in real-time.</p>
+
+    <div class="controls-section">
+        <div class="presets">
+            <button class="preset-btn active" onclick="setPreset('identity')">Identity</button>
+            <button class="preset-btn" onclick="setPreset('blur')">Blur</button>
+            <button class="preset-btn" onclick="setPreset('sharpen')">Sharpen</button>
+            <button class="preset-btn" onclick="setPreset('outline')">Outline</button>
+            <button class="preset-btn" onclick="setPreset('emboss')">Emboss</button>
+            <button class="preset-btn" onclick="setPreset('sobel')">Sobel (Edges)</button>
+        </div>
+
+        <div class="matrix-grid" id="matrixGrid">
+            <input type="number" step="any" value="0" data-row="0" data-col="0" oninput="applyKernel()">
+            <input type="number" step="any" value="0" data-row="0" data-col="1" oninput="applyKernel()">
+            <input type="number" step="any" value="0" data-row="0" data-col="2" oninput="applyKernel()">
+            <input type="number" step="any" value="0" data-row="1" data-col="0" oninput="applyKernel()">
+            <input type="number" step="any" value="1" data-row="1" data-col="1" oninput="applyKernel()">
+            <input type="number" step="any" value="0" data-row="1" data-col="2" oninput="applyKernel()">
+            <input type="number" step="any" value="0" data-row="2" data-col="0" oninput="applyKernel()">
+            <input type="number" step="any" value="0" data-row="2" data-col="1" oninput="applyKernel()">
+            <input type="number" step="any" value="0" data-row="2" data-col="2" oninput="applyKernel()">
+        </div>
+
+        <div class="file-upload">
+            <label class="upload-btn">
+                Upload Custom Image <input type="file" id="imageLoader" accept="image/*">
+            </label>
+        </div>
+    </div>
+
+    <div class="workspace">
+        <div class="panel">
+            <h3>Original Image</h3>
+            <canvas id="inputCanvas"></canvas>
+        </div>
+        <div class="panel">
+            <h3>Output Image (Filtered)</h3>
+            <canvas id="outputCanvas"></canvas>
+        </div>
+    </div>
+
+    <div class="description" id="kernelDescription">
+        The identity kernel leaves the image completely unchanged.
+    </div>
+</div>
+
+<script>
+    const kernels = {
+        identity: {
+            matrix: [0, 0, 0, 0, 1, 0, 0, 0, 0],
+            desc: "The identity kernel leaves the image completely unchanged."
+        },
+        blur: {
+            matrix: [1/9, 1/9, 1/9, 1/9, 1/9, 1/9, 1/9, 1/9, 1/9],
+            desc: "The blur kernel de-emphasizes differences in adjacent pixel values, smoothing out the image."
+        },
+        sharpen: {
+            matrix: [0, -1, 0, -1, 5, -1, 0, -1, 0],
+            desc: "The sharpen kernel emphasizes differences in adjacent pixel values, making details pop."
+        },
+        outline: {
+            matrix: [-1, -1, -1, -1, 8, -1, -1, -1, -1],
+            desc: "The outline kernel highlights structural borders where strong intensity changes occur."
+        },
+        emboss: {
+            matrix: [-2, -1, 0, -1, 1, 1, 0, 1, 2],
+            desc: "The emboss kernel gives a 3D shadow depth illusion by highlighting directional pixel differences."
+        },
+        sobel: {
+            matrix: [-1, 0, 1, -2, 0, 2, -1, 0, 1],
+            desc: "The Sobel kernel detects gradients and sharp vertical boundaries."
+        }
+    };
+
+    let img = new Image();
+    const inputCanvas = document.getElementById('inputCanvas');
+    const outputCanvas = document.getElementById('outputCanvas');
+    const ctxIn = inputCanvas.getContext('2d');
+    const ctxOut = outputCanvas.getContext('2d');
+
+    // Load default sample image (SVG data URI to eliminate external assets)
+    img.src = "data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='200' height='200'><rect width='100%' height='100%' fill='%23334155'/><circle cx='100' cy='80' r='40' fill='%23f8fafc'/><rect x='60' y='130' width='80' height='60' rx='20' fill='%2360a5fa'/></svg>";
+    
+    img.onload = () => {
+        // Resize canvases to fit nicely while keeping aspect ratio or bounded size
+        const maxDim = 200;
+        let w = img.width;
+        let h = img.height;
+        if (w > maxDim || h > maxDim) {
+            if (w > h) {
+                h = Math.round(h * (maxDim / w));
+                w = maxDim;
+            } else {
+                w = Math.round(w * (maxDim / h));
+                h = maxDim;
+            }
+        }
+
+        inputCanvas.width = w;
+        inputCanvas.height = h;
+        outputCanvas.width = w;
+        outputCanvas.height = h;
+
+        ctxIn.drawImage(img, 0, 0, w, h);
+        applyKernel();
+    };
+
+    // Handle Image Upload
+    document.getElementById('imageLoader').addEventListener('change', (e) => {
+        const reader = new FileReader();
+        reader.onload = (event) => {
+            img.onload = () => {
+                const maxDim = 200;
+                let w = img.width;
+                let h = img.height;
+                if (w > maxDim || h > maxDim) {
+                    if (w > h) {
+                        h = Math.round(h * (maxDim / w));
+                        w = maxDim;
+                    } else {
+                        w = Math.round(w * (maxDim / h));
+                        h = maxDim;
+                    }
+                }
+                inputCanvas.width = w;
+                inputCanvas.height = h;
+                outputCanvas.width = w;
+                outputCanvas.height = h;
+
+                ctxIn.drawImage(img, 0, 0, w, h);
+                applyKernel();
+            }
+            img.src = event.target.result;
+        }
+        reader.readAsDataURL(e.target.files[0]);
+    });
+
+    function setPreset(name) {
+        document.querySelectorAll('.preset-btn').forEach(b => b.classList.remove('active'));
+        event.target.classList.add('active');
+
+        const kernelData = kernels[name];
+        const inputs = document.querySelectorAll('#matrixGrid input');
+        inputs.forEach((input, index) => {
+            input.value = kernelData.matrix[index];
+        });
+
+        document.getElementById('kernelDescription').innerText = kernelData.desc;
+        applyKernel();
+    }
+
+    function getKernelMatrix() {
+        const inputs = document.querySelectorAll('#matrixGrid input');
+        let matrix = [];
+        inputs.forEach(input => {
+            matrix.push(parseFloat(input.value) || 0);
+        });
+        return matrix;
+    }
+
+    function applyKernel() {
+        const w = inputCanvas.width;
+        const h = inputCanvas.height;
+        const inputData = ctxIn.getImageData(0, 0, w, h);
+        const outputData = ctxOut.createImageData(w, h);
+        const kernel = getKernelMatrix();
+
+        const src = inputData.data;
+        const dst = outputData.data;
+
+        for (let y = 0; y < h; y++) {
+            for (let x = 0; x < w; x++) {
+                let r = 0, g = 0, b = 0;
+
+                for (let ky = 0; ky < 3; ky++) {
+                    for (let kx = 0; kx < 3; kx++) {
+                        let px = x + kx - 1;
+                        let py = y + ky - 1;
+
+                        // Clamp edge pixels
+                        px = Math.min(Math.max(px, 0), w - 1);
+                        py = Math.min(Math.max(py, 0), h - 1);
+
+                        const srcIdx = (py * w + px) * 4;
+                        const weight = kernel[ky * 3 + kx];
+
+                        r += src[srcIdx] * weight;
+                        g += src[srcIdx + 1] * weight;
+                        b += src[srcIdx + 2] * weight;
+                    }
+                }
+
+                const dstIdx = (y * w + x) * 4;
+                dst[dstIdx] = Math.min(Math.max(r, 0), 255);
+                dst[dstIdx + 1] = Math.min(Math.max(g, 0), 255);
+                dst[dstIdx + 2] = Math.min(Math.max(b, 0), 255);
+                dst[dstIdx + 3] = 255; // Alpha
+            }
+        }
+
+        ctxOut.putImageData(outputData, 0, 0);
+    }
+</script>
+
+</body>
+</html>
